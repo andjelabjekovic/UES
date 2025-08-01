@@ -1,0 +1,19 @@
+<div style="min-width: 400px; max-width: 700px;">
+  <h1 mat-dialog-title>Create post</h1>
+  <div mat-dialog-content>
+    <mat-form-field style="width: 100%;">
+      <mat-label>Content</mat-label>
+      <textarea matInput [(ngModel)]="content"></textarea>
+    </mat-form-field>
+ <!-- PDF file input -->
+     <div style="margin-top: 10px;">
+      <label for="pdf">Priloži PDF:</label><br>
+      <input id="pdf" type="file" (change)="onFileSelected($event)" accept="application/pdf" />
+    </div>
+  </div>
+
+  <div mat-dialog-actions>
+    <button mat-raised-button cdkFocusInitial color="primary" [disabled]="!content || !selectedPdf" (click)="onSubmit()">Submit</button>
+    <button mat-button (click)="onCancel()">Cancel</button>
+  </div>
+</div>
