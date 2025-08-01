@@ -10,6 +10,9 @@ import swt.exception.*;
 import swt.model.*;
 import swt.repository.GroupRepository;
 import swt.util.DataMapper;
+import swt.elasticsearch.GroupESDocument;
+import org.springframework.beans.factory.annotation.Autowired;
+import swt.repository.GroupESRepository;
 
 import java.security.Principal;
 import java.time.LocalDateTime;
@@ -21,47 +24,61 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class GroupService {
 
+    @Autowired
+    private GroupESRepository groupESRepository;
+
     private final GroupRepository repository;
 
     private static final Logger LOGGER = LogManager.getLogger(CommentService.class);
 
     public String createGroup(GroupDTO groupDTO, Principal authUser) {
 
-        if (groupDTO.getName().isBlank()) {
-            throw new FieldBlankException("Group name");
-        }
-
-        var user = (User) ((UsernamePasswordAuthenticationToken) authUser).getPrincipal();
-
-        var group = Group.builder()
-                .name(groupDTO.getName())
-                .description(groupDTO.getDescription())
-                .creationDate(LocalDateTime.now())
-                .isSuspended(false)
-                .groupAdmins(new ArrayList<>())
-                .users(new ArrayList<>())
-                .posts(new ArrayList<>())
-                .build();
-
-        var groupAdmin = new GroupAdmin(user, group);
-        group.getGroupAdmins().add(groupAdmin);
-        group.getUsers().add(GroupRequest.builder()
-                .createdAt(LocalDateTime.now())
-                .approved(true)
-                .at(LocalDateTime.now())
-                .user(user)
-                .group(group)
-                .build()
-        );
-        try {
-            var groupId = repository.save(group).getId();
-            LOGGER.info("User {} created group with id {}", user.getUsername(), groupId);
-            return "Group created successfully";
-        } catch (Exception e) {
-            LOGGER.error("Error creating group", e);
-            throw new GroupCreationException();
-        }
+    if (groupDTO.getName().isBlank()) {
+        throw new FieldBlankException("Group name");
     }
+
+    var user = (User) ((UsernamePasswordAuthenticationToken) authUser).getPrincipal();
+
+    var group = Group.builder()
+            .name(groupDTO.getName())
+            .description(groupDTO.getDescription())
+            .creationDate(LocalDateTime.now())
+            .isSuspended(false)
+            .groupAdmins(new ArrayList<>())
+            .users(new ArrayList<>())
+            .posts(new ArrayList<>())
+            .build();
+
+    var groupAdmin = new GroupAdmin(user, group);
+    group.getGroupAdmins().add(groupAdmin);
+    group.getUsers().add(GroupRequest.builder()
+            .createdAt(LocalDateTime.now())
+            .approved(true)
+            .at(LocalDateTime.now())
+            .user(user)
+            .group(group)
+            .build()
+    );
+
+    try {
+        var savedGroup = repository.save(group);
+        LOGGER.info("User {} created group with id {}", user.getUsername(), savedGroup.getId());
+
+        // 🔥 Indeksiranje u Elasticsearch
+        GroupESDocument esDoc = GroupESDocument.builder()
+                .id(savedGroup.getId())
+                .name(savedGroup.getName())
+                .description(savedGroup.getDescription())
+                .build();
+        groupESRepository.save(esDoc);
+
+        return "Group created successfully";
+    } catch (Exception e) {
+        LOGGER.error("Error creating group", e);
+        throw new GroupCreationException();
+    }
+}
+
 
     public GroupInfoDataDTO getGroupInfo(Long groupId, Principal authUser) {
 
@@ -258,4 +275,10 @@ public class GroupService {
     private boolean checkIfUserIsMember(Group group, User user) {
         return group.getUsers().stream().anyMatch(groupUser -> groupUser.getUser().getUsername().equals(user.getUsername()));
     }
+
+public List<GroupESDocument> searchGroups(String query) {
+    return groupESRepository
+            .findByNameContainingIgnoreCaseOrDescriptionContainingIgnoreCase(query.toLowerCase(), query.toLowerCase());
+}
+
 }

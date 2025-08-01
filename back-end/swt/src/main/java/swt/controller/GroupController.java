@@ -176,4 +176,17 @@ public class GroupController {
                 OK
         );
     }
+    @GetMapping("/search")
+   public ResponseEntity<ApiDataResponse> searchGroups(@RequestParam String query) {
+    return new ResponseEntity<>(
+            new ApiDataResponse(
+                    true,
+                    "Successfully searched",
+                    LocalDateTime.now(),
+                    service.searchGroups(query)
+            ),
+            OK
+    );
+}
+ 
 }

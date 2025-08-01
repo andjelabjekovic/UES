@@ -20,45 +20,59 @@ interface SearchedUser {
 })
 export class SearchComponent {
 
+  searchedGroups: any[] = [];
+
   searchQuery = '';
   searchedUsers: SearchedUser[] = [];
 
   constructor(private http: HttpClient, private toastr: ToastrService) { }
 
-  search(): void {
-    let firstName = '';
-    let lastName = '';
-    const words = this.searchQuery.split(' ');
+    search(): void {
+      if (!this.searchQuery.trim()) return;
 
-    if (words.length > 0) {
-      firstName = words[0];
-    }
-    if (words.length > 1) {
-      lastName = words[1];
-    }
+      let firstName = '';
+      let lastName = '';
+      const words = this.searchQuery.split(' ');
 
-    let params = new HttpParams();
-    if (firstName.trim() !== '') {
-      params = params.set('firstName', firstName);
-    }
-    if (lastName.trim() !== '') {
-      params = params.set('lastName', lastName);
-    }
-    this.http.get<any>(`${environment.apiURL}/user/search`, { params }).subscribe(resp => {
-      this.searchedUsers = resp.data;
-    });
-  }
-
-  addFriend(userId: number) {
-    this.http.post(`${environment.apiURL}/user/friend-requests/send`, {userId: userId}).pipe(
-      catchError(error => {
-        this.toastr.error(error.error.message);
-        return throwError(() => error);
-      })
-    ).subscribe(
-      () => {
-        this.toastr.success('Friend request sent successfully');
+      if (words.length > 0) {
+        firstName = words[0];
       }
-    );
-  }
+      if (words.length > 1) {
+        lastName = words[1];
+      }
+
+      let userParams = new HttpParams();
+      if (firstName.trim() !== '') {
+        userParams = userParams.set('firstName', firstName);
+      }
+      if (lastName.trim() !== '') {
+        userParams = userParams.set('lastName', lastName);
+      }
+
+      // Pretraga korisnika
+      this.http.get<any>(`${environment.apiURL}/user/search`, { params: userParams }).subscribe(resp => {
+        this.searchedUsers = resp.data;
+      });
+
+      // Pretraga grupa
+      const groupParams = new HttpParams().set('query', this.searchQuery);
+      this.http.get<any>(`${environment.apiURL}/group/search`, { params: groupParams }).subscribe(resp => {
+        this.searchedGroups = resp.data;
+      });
+    }
+    addFriend(userId: number) {
+  this.http.post(`${environment.apiURL}/user/friend-requests/send`, { userId }).pipe(
+    catchError(error => {
+      this.toastr.error(error.error.message || 'Greška prilikom slanja zahteva');
+      return throwError(() => error);
+    })
+  ).subscribe(() => {
+    this.toastr.success('Friend request sent successfully');
+
+    // Osvežavanje stanja korisnika (npr. postavi isFriend na true)
+    const user = this.searchedUsers.find(u => u.id === userId);
+    if (user) user.isFriend = true;
+  });
 }
+
+   }
