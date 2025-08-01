@@ -153,4 +153,10 @@ public ResponseEntity<ApiResponse> createPost(
                 OK
         );
     }
+        @GetMapping("/search")
+        public ResponseEntity<?> searchPosts(@RequestParam("query") String query) {
+        List<PostESDocument> results = postService.searchPosts(query);
+        return ResponseEntity.ok(results);
+        }
+
 }

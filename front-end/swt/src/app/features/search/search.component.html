@@ -44,4 +44,19 @@
       </mat-card>
     </div>
   </div>
+  <!-- Rezultati: Postovi -->
+<div *ngIf="searchedPosts.length > 0" style="margin-top: 30px;">
+  <h3>Postovi</h3>
+  <div *ngFor="let post of searchedPosts">
+    <mat-card>
+      <mat-card-content>
+        <div><strong>Korisnik:</strong> {{ post.user.displayName || post.user.username }}</div>
+        <div><strong>Sadržaj:</strong> {{ post.content }}</div>
+        <div *ngIf="post.textFromPdf"><strong>PDF:</strong> {{ post.textFromPdf }}</div>
+        <a *ngIf="post.pdfUrl" [href]="post.pdfUrl" target="_blank" style="font-size: 12px;">Otvori PDF</a>
+      </mat-card-content>
+    </mat-card>
+  </div>
+</div>
+
 </div>

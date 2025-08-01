@@ -35,6 +35,14 @@ public class PostService {
 
     private static final Logger LOGGER = LogManager.getLogger(PostService.class);
 
+    @Autowired
+    private PostESRepository postESRepository;
+
+    public List<PostESDocument> searchPosts(String query) {
+        return postESRepository
+                .findByTitleContainingIgnoreCaseOrTextContainingIgnoreCaseOrPdfContentContainingIgnoreCase(query, query, query);
+    }
+
    /* public String createPost(String postContent, Principal authUser) {
 
         if (postContent.isBlank()) {
@@ -66,6 +74,9 @@ public class PostService {
 
     String pdfUrl = minioService.upload(pdf, "posts");
 
+    // 1. Parsiranje PDF teksta
+    String pdfText = extractPdfText(pdf);
+
     var post = Post.builder()
             .content(content)
             .pdfUrl(pdfUrl)
@@ -74,10 +85,33 @@ public class PostService {
             .build();
 
     postRepository.save(post);
+
+    // 2. Index u Elasticsearch
+    PostESDocument postES = PostESDocument.builder()
+            .id(post.getId())
+            .title("Post by " + user.getUsername()) // ili ubaci poseban title ako imas
+            .text(content)
+            .pdfContent(pdfText)
+            .build();
+
+    postESRepository.save(postES);
+
     LOGGER.info("User {} created post with PDF", user.getUsername());
 
     return "Post with PDF created successfully";
 }
+    private String extractPdfText(MultipartFile pdf) {
+    try (var inputStream = pdf.getInputStream();
+         var document = org.apache.pdfbox.pdmodel.PDDocument.load(inputStream)) {
+
+        org.apache.pdfbox.text.PDFTextStripper stripper = new org.apache.pdfbox.text.PDFTextStripper();
+        return stripper.getText(document);
+
+    } catch (Exception e) {
+        throw new RuntimeException("Failed to extract text from PDF", e);
+    }
+}
+
 
 
     private Post getPost(Long postId, UsernamePasswordAuthenticationToken authUser) {

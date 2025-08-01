@@ -21,6 +21,7 @@ interface SearchedUser {
 export class SearchComponent {
 
   searchedGroups: any[] = [];
+  searchedPosts: any[] = [];
 
   searchQuery = '';
   searchedUsers: SearchedUser[] = [];
@@ -59,6 +60,11 @@ export class SearchComponent {
       this.http.get<any>(`${environment.apiURL}/group/search`, { params: groupParams }).subscribe(resp => {
         this.searchedGroups = resp.data;
       });
+          // 🔍 Pretraga postova (naslov, tekst, PDF)
+    const postParams = new HttpParams().set('query', this.searchQuery);
+    this.http.get<any>(`${environment.apiURL}/post/search`, { params: postParams }).subscribe(resp => {
+      this.searchedPosts = resp.data;
+    });
     }
     addFriend(userId: number) {
   this.http.post(`${environment.apiURL}/user/friend-requests/send`, { userId }).pipe(
