@@ -10,4 +10,10 @@ import java.util.Optional;
 public interface GroupRepository extends JpaRepository<Group, Long> {
 
     Optional<Group> findByIdAndIsSuspendedIs(Long id, Boolean suspended);
+    @org.springframework.data.jpa.repository.Query("""
+SELECT new swt.dto.GroupDataDTO(g.id, g.name, g.description, g.pdfUrl)
+FROM Group g
+""")
+java.util.List<swt.dto.GroupDataDTO> findAllAsDto();
+
 }

@@ -53,7 +53,8 @@ public class UserService {
                         .map(groupRequest -> new GroupDataDTO(
                                 groupRequest.getGroup().getId(),
                                 groupRequest.getGroup().getName(),
-                                groupRequest.getGroup().getDescription()
+                                groupRequest.getGroup().getDescription(),
+                                 groupRequest.getGroup().getPdfUrl() 
                         )).toList()
                 ).build();
     }

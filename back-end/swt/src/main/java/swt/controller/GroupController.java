@@ -4,17 +4,18 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
-import swt.dto.GroupDTO;
 import swt.dto.RequestProcessDTO;
 import swt.dto.PostDTO;
 import swt.dto.SuspendGroupDTO;
 import swt.service.GroupService;
 import swt.util.ApiDataResponse;
 import swt.util.ApiResponse;
+import org.springframework.http.MediaType;
 
 import java.security.Principal;
 import java.time.LocalDateTime;
 
+import org.springframework.web.multipart.MultipartFile;//pdf
 import static org.springframework.http.HttpStatus.OK;
 
 @RestController
@@ -24,16 +25,18 @@ public class GroupController {
 
     private final GroupService service;
 
-    @PostMapping("/create")
+    @PostMapping(value = "/create", consumes = MediaType.MULTIPART_FORM_DATA_VALUE,  produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiResponse> createGroup(
-            @RequestBody GroupDTO groupDTO,
+            @RequestParam("name") String name,    
+            @RequestParam("description") String description,
+            @RequestParam("pdf") MultipartFile pdf,
             Principal authUser
     ){
 
         return new ResponseEntity<>(
                 new ApiResponse(
                         true,
-                        service.createGroup(groupDTO, authUser),
+                        service.createGroup(name,description,pdf, authUser),
                         LocalDateTime.now()
                 ),
                 OK

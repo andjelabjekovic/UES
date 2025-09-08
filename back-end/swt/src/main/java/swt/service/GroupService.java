@@ -1,12 +1,14 @@
 package swt.service;
 
+import org.springframework.web.multipart.MultipartFile;
 import lombok.RequiredArgsConstructor;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.stereotype.Service;
 import swt.dto.*;
-import swt.exception.*;
+import swt.exception.*; // ili tvoj paket gde je MinioService
+
 import swt.model.*;
 import swt.repository.GroupRepository;
 import swt.util.DataMapper;
@@ -28,20 +30,36 @@ public class GroupService {
     private GroupESRepository groupESRepository;
 
     private final GroupRepository repository;
+    private final MinioService minioService; // koristiš constructor injection (preporuka)
+
 
     private static final Logger LOGGER = LogManager.getLogger(CommentService.class);
 
-    public String createGroup(GroupDTO groupDTO, Principal authUser) {
+public String createGroup(String name, String description, MultipartFile pdf, Principal authUser) {
 
-    if (groupDTO.getName().isBlank()) {
+    if (name == null || name.isBlank()) {
         throw new FieldBlankException("Group name");
+    }
+    if (description == null || description.isBlank()) {
+        throw new FieldBlankException("Group description");
+    }
+    if (pdf == null || pdf.isEmpty()) {
+        throw new FieldBlankException("PDF document is required");
     }
 
     var user = (User) ((UsernamePasswordAuthenticationToken) authUser).getPrincipal();
 
+    // 1) Upload PDF u MinIO
+    String pdfUrl = minioService.upload(pdf, "groups");
+
+    // 2) Parsiranje teksta iz PDF-a (lokalni helper ispod metode)
+    String pdfText = extractPdfText(pdf);
+
+    // 3) Kreiranje grupe
     var group = Group.builder()
-            .name(groupDTO.getName())
-            .description(groupDTO.getDescription())
+            .name(name)
+            .description(description)
+            .pdfUrl(pdfUrl)
             .creationDate(LocalDateTime.now())
             .isSuspended(false)
             .groupAdmins(new ArrayList<>())
@@ -64,12 +82,14 @@ public class GroupService {
         var savedGroup = repository.save(group);
         LOGGER.info("User {} created group with id {}", user.getUsername(), savedGroup.getId());
 
-        // 🔥 Indeksiranje u Elasticsearch
+        // 4) Indeksiranje u Elasticsearch
         GroupESDocument esDoc = GroupESDocument.builder()
                 .id(savedGroup.getId())
                 .name(savedGroup.getName())
                 .description(savedGroup.getDescription())
+                .pdfContent(pdfText) // dodaj polje u dokument ako već ne postoji
                 .build();
+
         groupESRepository.save(esDoc);
 
         return "Group created successfully";
@@ -78,6 +98,20 @@ public class GroupService {
         throw new GroupCreationException();
     }
 }
+
+// Helper metoda SAMO za createGroup
+private String extractPdfText(MultipartFile pdf) {
+    try (var inputStream = pdf.getInputStream();
+         var document = org.apache.pdfbox.pdmodel.PDDocument.load(inputStream)) {
+
+        org.apache.pdfbox.text.PDFTextStripper stripper = new org.apache.pdfbox.text.PDFTextStripper();
+        return stripper.getText(document);
+
+    } catch (Exception e) {
+        throw new RuntimeException("Failed to extract text from PDF", e);
+    }
+}
+
 
 
     public GroupInfoDataDTO getGroupInfo(Long groupId, Principal authUser) {
@@ -267,6 +301,7 @@ public class GroupService {
                         group.getId(),
                         group.getName(),
                         group.getDescription(),
+                        group.getPdfUrl(),
                         checkIfUserIsMember(group, user)
                 )
         ).toList();
@@ -275,10 +310,12 @@ public class GroupService {
     private boolean checkIfUserIsMember(Group group, User user) {
         return group.getUsers().stream().anyMatch(groupUser -> groupUser.getUser().getUsername().equals(user.getUsername()));
     }
-
-public List<GroupESDocument> searchGroups(String query) {
+public java.util.List<swt.elasticsearch.GroupESDocument> searchGroups(String q) {
     return groupESRepository
-            .findByNameContainingIgnoreCaseOrDescriptionContainingIgnoreCase(query.toLowerCase(), query.toLowerCase());
+        .findByNameContainingIgnoreCaseOrDescriptionContainingIgnoreCaseOrPdfContentContainingIgnoreCase(
+            q, q, q
+        );
 }
+
 
 }

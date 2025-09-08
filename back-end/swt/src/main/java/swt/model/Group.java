@@ -4,7 +4,6 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 
 @Getter
@@ -29,4 +28,7 @@ public class Group {
     private List<GroupRequest> users;
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Post> posts;
+    //pdf
+    @Column(name = "pdf_url", length = 2048) // <<< OVO UBACI OVDE
+    private String pdfUrl;
 }

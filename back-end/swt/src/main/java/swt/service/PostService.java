@@ -1,6 +1,9 @@
 package swt.service;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.http.MediaType;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import swt.repository.PostESRepository;
+import swt.elasticsearch.PostESDocument;
 
 import lombok.RequiredArgsConstructor;
 import org.apache.logging.log4j.LogManager;

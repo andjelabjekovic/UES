@@ -4,7 +4,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import swt.dto.*;
-import swt.service.GroupService;
 import swt.service.UserService;
 import swt.util.ApiDataResponse;
 import swt.util.ApiResponse;

@@ -11,5 +11,6 @@ public class GroupsDataDTO {
     private Long id;
     private String name;
     private String description;
+    private String pdfUrl;
     private Boolean isMember;
 }

@@ -16,4 +16,5 @@ public class GroupESDocument {
     private Long id;
     private String name;
     private String description;
+    private String pdfContent;
 }
