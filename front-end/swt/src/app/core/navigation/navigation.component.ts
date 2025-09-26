@@ -3,6 +3,7 @@ import { AuthService } from '../services/auth.service';
 import { MatDialog } from '@angular/material/dialog';
 import { CreatePostDialogComponent } from 'src/app/features/post/create-post-dialog.component';
 
+
 export interface NavRoute {
   path: string;
   icon: string;
@@ -45,7 +46,7 @@ export class NavigationComponent {
     {
       path: '/search',
       icon: 'search',
-      tooltip: 'Search users'
+      tooltip: 'Search (groups & posts)'
     },
     {
       path: '/notifications',

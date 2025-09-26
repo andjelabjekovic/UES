@@ -179,17 +179,27 @@ public class GroupController {
                 OK
         );
     }
-    @GetMapping("/search")
-   public ResponseEntity<ApiDataResponse> searchGroups(@RequestParam String query) {
+        @GetMapping("/search")
+public ResponseEntity<ApiDataResponse> searchGroups(
+        @RequestParam(required = false) String query,          // global quick search (opciono, zbog unazad kompatibilnosti)
+        @RequestParam(required = false) String qName,          // pretraga po nazivu
+        @RequestParam(required = false) String qDescription,   // pretraga po opisu
+        @RequestParam(required = false) String qPdf,           // pretraga po tekstu iz PDF-a
+        @RequestParam(required = false, defaultValue = "OR") String operator, // AND ili OR
+        @RequestParam(required = false) Integer minPosts,      // opseg: donja
+        @RequestParam(required = false) Integer maxPosts       // opseg: gornja
+) {
     return new ResponseEntity<>(
             new ApiDataResponse(
                     true,
                     "Successfully searched",
                     LocalDateTime.now(),
-                    service.searchGroups(query)
+                    service.searchGroupsAdvanced(query, qName, qDescription, qPdf, operator, minPosts, maxPosts)
             ),
             OK
     );
 }
- 
+
+
+        
 }

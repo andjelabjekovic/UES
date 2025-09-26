@@ -1,7 +1,9 @@
 import { NgModule } from "@angular/core";
-import { MatListModule } from "@angular/material/list"
-import { MAT_DIALOG_DEFAULT_OPTIONS } from "@angular/material/dialog"
-import { MatFormFieldModule } from "@angular/material/form-field"
+import { MAT_DIALOG_DEFAULT_OPTIONS } from "@angular/material/dialog";
+
+// Angular Material
+import { MatListModule } from "@angular/material/list";
+import { MatFormFieldModule } from "@angular/material/form-field";
 import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -11,6 +13,7 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatDialogModule } from '@angular/material/dialog';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
+import { MatTabsModule } from '@angular/material/tabs'; // <-- DODATO
 
 @NgModule({
   providers: [{ provide: MAT_DIALOG_DEFAULT_OPTIONS, useValue: { hasBackdrop: true } }],
@@ -25,7 +28,8 @@ import { MatButtonToggleModule } from '@angular/material/button-toggle';
     MatMenuModule,
     MatDialogModule,
     MatTooltipModule,
-    MatButtonToggleModule
+    MatButtonToggleModule,
+    MatTabsModule,          // <-- DODATO
   ],
   exports: [
     MatListModule,
@@ -38,7 +42,8 @@ import { MatButtonToggleModule } from '@angular/material/button-toggle';
     MatMenuModule,
     MatDialogModule,
     MatTooltipModule,
-    MatButtonToggleModule
+    MatButtonToggleModule,
+    MatTabsModule,          // <-- DODATO
   ],
 })
-export class MaterialModule { }
+export class MaterialModule {}

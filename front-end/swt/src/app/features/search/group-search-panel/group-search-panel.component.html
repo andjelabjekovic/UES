@@ -1,0 +1,85 @@
+<div class="search-users">
+  <!-- OVO JE TVOJ POSTOJEĆI INPUT ZA KORISNIKE (OSTAJE KAO DO SADA) -->
+  <div>
+    <mat-form-field>
+      <input matInput placeholder="Search for users or groups" [(ngModel)]="searchQuery" />
+    </mat-form-field>
+    <button mat-raised-button (click)="search()">Search</button>
+  </div>
+
+  <!-- NOVO: FILTRI ZA GRUPE (naziv, opis, PDF, AND/OR, min/max) -->
+  <div class="filters" style="margin-top: 16px;">
+    <mat-form-field appearance="outline">
+      <input matInput placeholder="Naziv (name)" [(ngModel)]="qName" name="qName" />
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <input matInput placeholder="Opis (description)" [(ngModel)]="qDescription" name="qDescription" />
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <input matInput placeholder="Tekst iz PDF-a" [(ngModel)]="qPdf" name="qPdf" />
+    </mat-form-field>
+
+    <mat-button-toggle-group [(ngModel)]="operator" name="operator" aria-label="Operator">
+      <mat-button-toggle value="OR">OR</mat-button-toggle>
+      <mat-button-toggle value="AND">AND</mat-button-toggle>
+    </mat-button-toggle-group>
+
+    <mat-form-field appearance="outline">
+      <input matInput type="number" placeholder="Min objava" [(ngModel)]="minPosts" name="minPosts"/>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <input matInput type="number" placeholder="Max objava" [(ngModel)]="maxPosts" name="maxPosts"/>
+    </mat-form-field>
+  </div>
+  <!-- KRAJ: NOVO -->
+
+  <!-- Rezultati: Korisnici (NE MENJAMO) -->
+  <div *ngIf="searchedUsers.length > 0">
+    <h3>Korisnici</h3>
+    <div *ngFor="let user of searchedUsers">
+      <mat-card>
+        <mat-card-content>
+          <div>
+            <strong>{{ user.displayName || user.username }}</strong>
+          </div>
+          <div>
+            {{ user.firstName }} {{ user.lastName }}
+          </div>
+          <button mat-icon-button color="accent" *ngIf="!user.isFriend"
+                  [matTooltip]="'Send ' + (user.displayName || user.username) + ' friend request'"
+                  (click)="addFriend(user.id)">
+            <mat-icon>person_add</mat-icon>
+          </button>
+          <div style="color:#cfcfcf;font-size:12px" *ngIf="user.isFriend">
+            Friend request sent
+          </div>
+        </mat-card-content>
+      </mat-card>
+    </div>
+  </div>
+<!-- Rezultati: Grupe -->
+<div *ngIf="searchedGroups.length > 0" style="margin-top:24px;">
+  <h3>Grupe</h3>
+
+  <div *ngFor="let group of searchedGroups">
+    <mat-card style="margin-bottom:12px;">
+      <mat-card-content>
+        <div>
+          <strong>{{ group.name }}</strong>
+        </div>
+        <div *ngIf="group.description">
+          {{ group.description }}
+        </div>
+        <div>
+          <span>Broj objava: {{ group.postCount }}</span>
+        </div>
+        <div>
+          <span>Prosečan broj lajkova: {{ group.avgLikes | number:'1.1-2' }}</span>
+        </div>
+      </mat-card-content>
+    </mat-card>
+  </div>
+</div>

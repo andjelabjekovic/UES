@@ -1,6 +1,5 @@
 import { NgModule } from '@angular/core';
 import { BrowserModule } from '@angular/platform-browser';
-
 import { AppRoutingModule } from './app-routing.module';
 import { AppComponent } from './app.component';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
@@ -19,9 +18,12 @@ import { ProfileComponent } from './features/profile/profile.component';
 import { ToastrModule } from 'ngx-toastr';
 import { AuthInterceptor } from './core/interceptors/auth-interceptor.service';
 import { GroupsComponent } from './features/groups/groups.component';
-import { SearchComponent } from './features/search/search.component';
 import { NotificationsComponent } from './features/notifications/notifications.component';
 import { GroupViewComponent } from './features/group-view/group-view.component';
+
+import { SearchPageComponent } from './features/search/search-page/search-page.component';
+import { GroupSearchPanelComponent } from './features/search/group-search-panel/group-search-panel.component';
+import { PostSearchPanelComponent } from './features/search/post-search-panel/post-search-panel.component';
 
 @NgModule({
   declarations: [
@@ -33,9 +35,11 @@ import { GroupViewComponent } from './features/group-view/group-view.component';
     CreatePostDialogComponent,
     ProfileComponent,
     GroupsComponent,
-    SearchComponent,
     NotificationsComponent,
-    GroupViewComponent
+    GroupViewComponent,
+    SearchPageComponent,
+    GroupSearchPanelComponent,
+    PostSearchPanelComponent
   ],
   imports: [
     CommonModule, 
@@ -48,6 +52,7 @@ import { GroupViewComponent } from './features/group-view/group-view.component';
     ReactiveFormsModule,
     FormsModule,
     RouterModule,
+    
     ToastrModule.forRoot({
       preventDuplicates: true,
       positionClass: "toast-bottom-center"

@@ -8,9 +8,9 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.stereotype.Service;
 import swt.dto.*;
 import swt.exception.*; // ili tvoj paket gde je MinioService
-
 import swt.model.*;
 import swt.repository.GroupRepository;
+import swt.repository.PostRepository;
 import swt.util.DataMapper;
 import swt.elasticsearch.GroupESDocument;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,8 +19,11 @@ import swt.repository.GroupESRepository;
 import java.security.Principal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -28,9 +31,10 @@ public class GroupService {
 
     @Autowired
     private GroupESRepository groupESRepository;
-
+     private final PostRepository postRepository;
     private final GroupRepository repository;
     private final MinioService minioService; // koristiš constructor injection (preporuka)
+    
 
 
     private static final Logger LOGGER = LogManager.getLogger(CommentService.class);
@@ -310,12 +314,143 @@ private String extractPdfText(MultipartFile pdf) {
     private boolean checkIfUserIsMember(Group group, User user) {
         return group.getUsers().stream().anyMatch(groupUser -> groupUser.getUser().getUsername().equals(user.getUsername()));
     }
-public java.util.List<swt.elasticsearch.GroupESDocument> searchGroups(String q) {
-    return groupESRepository
-        .findByNameContainingIgnoreCaseOrDescriptionContainingIgnoreCaseOrPdfContentContainingIgnoreCase(
-            q, q, q
+
+public List<GroupSearchResultDTO> searchGroupsAdvanced(
+        String query,
+        String qName,
+        String qDescription,
+        String qPdf,
+        String operator,            // "AND" ili "OR"
+        Integer minPosts,
+        Integer maxPosts
+) {
+    // 1) Normalizacija + transliteracija
+    final String qAnyN  = normalizeAndTransliterate(query);
+    final String qNameN = normalizeAndTransliterate(qName);
+    final String qDescN = normalizeAndTransliterate(qDescription);
+    final String qPdfN  = normalizeAndTransliterate(qPdf);
+
+    final boolean anyFieldQuery = qNameN != null || qDescN != null || qPdfN != null || qAnyN != null;
+
+    // 2) Prikupljanje kandidata iz ES
+    final LinkedHashSet<swt.elasticsearch.GroupESDocument> base = new LinkedHashSet<>();
+
+    if (!anyFieldQuery) {
+        groupESRepository.findAll().forEach(base::add);
+    } else {
+        if (qNameN != null) base.addAll(groupESRepository.findByNameContainingIgnoreCase(qNameN));
+        if (qDescN != null) base.addAll(groupESRepository.findByDescriptionContainingIgnoreCase(qDescN));
+        if (qPdfN  != null) base.addAll(groupESRepository.findByPdfContentContainingIgnoreCase(qPdfN));
+        if (qAnyN  != null) base.addAll(
+                groupESRepository.findByNameContainingIgnoreCaseOrDescriptionContainingIgnoreCaseOrPdfContentContainingIgnoreCase(qAnyN,qAnyN,qAnyN)
         );
+    }
+
+    // 3) AND/OR filtriranje
+    final boolean useAnd = "AND".equalsIgnoreCase(operator);
+
+    final List<swt.elasticsearch.GroupESDocument> afterText = base.stream()
+            .filter(doc -> {
+                if (!anyFieldQuery) return true;
+
+                boolean mName = qNameN == null || containsIgnoreCase(doc.getName(), qNameN);
+                boolean mDesc = qDescN == null || containsIgnoreCase(doc.getDescription(), qDescN);
+                boolean mPdf  = qPdfN  == null || containsIgnoreCase(doc.getPdfContent(), qPdfN);
+                boolean mAny  = qAnyN  == null || (
+                        containsIgnoreCase(doc.getName(), qAnyN) ||
+                        containsIgnoreCase(doc.getDescription(), qAnyN) ||
+                        containsIgnoreCase(doc.getPdfContent(), qAnyN)
+                );
+
+                if (useAnd) {
+                    return mName && mDesc && mPdf && mAny;
+                } else {
+                    boolean anySet = false, anyTrue = false;
+                    if (qNameN != null) { anySet = true; if (mName) anyTrue = true; }
+                    if (qDescN != null) { anySet = true; if (mDesc) anyTrue = true; }
+                    if (qPdfN  != null) { anySet = true; if (mPdf)  anyTrue = true; }
+                    if (qAnyN  != null) { anySet = true; if (mAny)  anyTrue = true; }
+                    return !anySet || anyTrue;
+                }
+            })
+            .collect(Collectors.toList());
+
+    // 3b) De-dup po ID-u
+    final LinkedHashMap<Long, swt.elasticsearch.GroupESDocument> byId = new LinkedHashMap<>();
+    for (swt.elasticsearch.GroupESDocument d : afterText) {
+        byId.put(d.getId(), d);
+    }
+    final List<swt.elasticsearch.GroupESDocument> unique = new ArrayList<>(byId.values());
+
+    // 4) Mapiranje u DTO + filtriranje po opsegu broja objava
+    return unique.stream()
+            .map(doc -> {
+                long posts = postRepository.countPostsInGroup(doc.getId());
+                if (minPosts != null && posts < minPosts) return null;
+                if (maxPosts != null && posts > maxPosts) return null;
+
+                long likes = postRepository.countReactionsInGroupByType(doc.getId(), swt.enums.ReactionType.LIKE);
+                double avg = (posts == 0) ? 0.0 : (double) likes / posts;
+
+                return new GroupSearchResultDTO(
+                        doc.getId(),
+                        doc.getName(),
+                        doc.getDescription(),   // ako ga koristiš na frontu
+                        doc.getPdfContent(),    // ako ga koristiš na frontu
+                        (int) posts,
+                        avg
+                );
+            })
+            .filter(Objects::nonNull)
+            .collect(Collectors.toList());
 }
+
+// ------------------ helper funkcije --------------------
+
+private static String normalizeAndTransliterate(String s) {
+    if (s == null) return null;
+    s = s.trim();
+    if (s.isEmpty()) return null;
+
+    // Osnovna transliteracija ćirilice u latinicu
+ s = s
+    .replace('А','A').replace('а','a')
+    .replace('Б','B').replace('б','b')
+    .replace('В','V').replace('в','v')
+    .replace('Г','G').replace('г','g')
+    .replace('Д','D').replace('д','d')
+    .replace('Ђ','Đ').replace('ђ','đ')
+    .replace('Е','E').replace('е','e')
+    .replace('Ж','Ž').replace('ж','ž')
+    .replace('З','Z').replace('з','z')
+    .replace('И','I').replace('и','i')
+    .replace('Ј','J').replace('ј','j')
+    .replace('К','K').replace('к','k')
+    .replace('Л','L').replace('л','l')
+    .replace('М','M').replace('м','m')
+    .replace('Н','N').replace('н','n')
+    .replace('О','O').replace('о','o')
+    .replace('П','P').replace('п','p')
+    .replace('Р','R').replace('р','r')
+    .replace('С','S').replace('с','s')   // 👈 ovo je bitno za „dogs“
+    .replace('Т','T').replace('т','t')
+    .replace('У','U').replace('у','u')
+    .replace('Ф','F').replace('ф','f')
+    .replace('Х','H').replace('х','h')
+    .replace('Ц','C').replace('ц','c')
+    .replace('Ч','Č').replace('ч','č')
+    .replace('Ш','Š').replace('ш','š');
+
+        ;
+
+    return s.toLowerCase();
+}
+
+private static boolean containsIgnoreCase(String haystack, String needle) {
+    if (haystack == null || needle == null) return false;
+    return normalizeAndTransliterate(haystack).contains(normalizeAndTransliterate(needle));
+}
+
 
 
 }

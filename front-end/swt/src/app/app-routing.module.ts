@@ -7,7 +7,7 @@ import { ProfileComponent } from './features/profile/profile.component';
 import { CreatePostDialogComponent } from './features/post/create-post-dialog.component';
 import { AuthGuard } from './core/guards/auth.guard';
 import { GroupsComponent } from './features/groups/groups.component';
-import { SearchComponent } from './features/search/search.component';
+import { SearchPageComponent } from './features/search/search-page/search-page.component';
 import { NotificationsComponent } from './features/notifications/notifications.component';
 import { GroupViewComponent } from './features/group-view/group-view.component';
 
@@ -42,7 +42,7 @@ const routes: Routes = [
   },
   {
     path: 'search',
-    component: SearchComponent,
+    component: SearchPageComponent,
     canActivate: [AuthGuard],
   },
   {

@@ -1,0 +1,21 @@
+<div class="search-posts">
+  <div>
+    <mat-form-field>
+      <input matInput placeholder="Search posts (title/text/PDF)" [(ngModel)]="searchQuery" />
+    </mat-form-field>
+    <button mat-raised-button (click)="search()">Search</button>
+  </div>
+
+  <div *ngIf="searchedPosts.length > 0" style="margin-top: 30px;">
+    <h3>Postovi</h3>
+    <div *ngFor="let post of searchedPosts">
+      <mat-card>
+        <mat-card-content>
+          <div><strong>Naslov:</strong> {{ post.title }}</div>
+          <div><strong>Tekst:</strong> {{ post.text }}</div>
+          <div *ngIf="post.pdfContent"><strong>PDF tekst:</strong> {{ post.pdfContent }}</div>
+        </mat-card-content>
+      </mat-card>
+    </div>
+  </div>
+</div>
