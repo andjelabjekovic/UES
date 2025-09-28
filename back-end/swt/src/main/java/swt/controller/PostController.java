@@ -6,6 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import swt.dto.CommentDTO;
 import swt.dto.PostDTO;
+import swt.dto.PostSearchResultDTO;
 import swt.dto.ReactionDTO;
 import swt.service.CommentService;
 import swt.service.PostService;
@@ -35,6 +36,20 @@ public class PostController {
     private final CommentService commentService;
    
 
+    // ===============================
+    // Endpoint za pretragu objava
+    // ===============================
+    @GetMapping("/search")
+    public List<PostSearchResultDTO> searchPosts(
+            @RequestParam(required = false) String title,
+            @RequestParam(required = false) String text,
+            @RequestParam(required = false) String pdf,
+            @RequestParam(required = false) Integer minLikes,
+            @RequestParam(required = false) Integer maxLikes,
+            @RequestParam(defaultValue = "OR") String operator
+    ) {
+        return service.searchPosts(title, text, pdf, minLikes, maxLikes, operator);
+    }
 
     @GetMapping("/user")
     public ResponseEntity<ApiDataResponse> getUserPosts(Principal authUser) {
@@ -160,7 +175,7 @@ public ResponseEntity<ApiResponse> createPost(
                 OK
         );
     }
-        @GetMapping("/search")
+        @GetMapping("/search/simple")
         public ResponseEntity<?> searchPosts(@RequestParam("query") String query) {
         List<PostESDocument> results = service.searchPosts(query);
         return ResponseEntity.ok(results);

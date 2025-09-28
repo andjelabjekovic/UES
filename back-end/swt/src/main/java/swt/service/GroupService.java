@@ -330,10 +330,10 @@ public List<GroupSearchResultDTO> searchGroupsAdvanced(
     final String qDescN = normalizeAndTransliterate(qDescription);
     final String qPdfN  = normalizeAndTransliterate(qPdf);
 
-    final boolean anyFieldQuery = qNameN != null || qDescN != null || qPdfN != null || qAnyN != null;
+    final boolean anyFieldQuery = qAnyN != null || qNameN != null || qDescN != null || qPdfN != null;
 
     // 2) Prikupljanje kandidata iz ES
-    final LinkedHashSet<swt.elasticsearch.GroupESDocument> base = new LinkedHashSet<>();
+    final LinkedHashSet<GroupESDocument> base = new LinkedHashSet<>();
 
     if (!anyFieldQuery) {
         groupESRepository.findAll().forEach(base::add);
@@ -342,61 +342,64 @@ public List<GroupSearchResultDTO> searchGroupsAdvanced(
         if (qDescN != null) base.addAll(groupESRepository.findByDescriptionContainingIgnoreCase(qDescN));
         if (qPdfN  != null) base.addAll(groupESRepository.findByPdfContentContainingIgnoreCase(qPdfN));
         if (qAnyN  != null) base.addAll(
-                groupESRepository.findByNameContainingIgnoreCaseOrDescriptionContainingIgnoreCaseOrPdfContentContainingIgnoreCase(qAnyN,qAnyN,qAnyN)
+                groupESRepository.findByNameContainingIgnoreCaseOrDescriptionContainingIgnoreCaseOrPdfContentContainingIgnoreCase(
+                        qAnyN, qAnyN, qAnyN)
         );
     }
 
-    // 3) AND/OR filtriranje
-    final boolean useAnd = "AND".equalsIgnoreCase(operator);
-
-    final List<swt.elasticsearch.GroupESDocument> afterText = base.stream()
-            .filter(doc -> {
-                if (!anyFieldQuery) return true;
-
-                boolean mName = qNameN == null || containsIgnoreCase(doc.getName(), qNameN);
-                boolean mDesc = qDescN == null || containsIgnoreCase(doc.getDescription(), qDescN);
-                boolean mPdf  = qPdfN  == null || containsIgnoreCase(doc.getPdfContent(), qPdfN);
-                boolean mAny  = qAnyN  == null || (
-                        containsIgnoreCase(doc.getName(), qAnyN) ||
-                        containsIgnoreCase(doc.getDescription(), qAnyN) ||
-                        containsIgnoreCase(doc.getPdfContent(), qAnyN)
-                );
-
-                if (useAnd) {
-                    return mName && mDesc && mPdf && mAny;
-                } else {
-                    boolean anySet = false, anyTrue = false;
-                    if (qNameN != null) { anySet = true; if (mName) anyTrue = true; }
-                    if (qDescN != null) { anySet = true; if (mDesc) anyTrue = true; }
-                    if (qPdfN  != null) { anySet = true; if (mPdf)  anyTrue = true; }
-                    if (qAnyN  != null) { anySet = true; if (mAny)  anyTrue = true; }
-                    return !anySet || anyTrue;
-                }
-            })
+    // 3) AND/OR filtriranje pomoću helpera
+    final List<GroupESDocument> afterText = base.stream()
+            .filter(doc -> match(doc, qAnyN, qNameN, qDescN, qPdfN, operator))
             .collect(Collectors.toList());
 
-    // 3b) De-dup po ID-u
-    final LinkedHashMap<Long, swt.elasticsearch.GroupESDocument> byId = new LinkedHashMap<>();
-    for (swt.elasticsearch.GroupESDocument d : afterText) {
+    // 4) De-dup po ID-u
+    final LinkedHashMap<Long, GroupESDocument> byId = new LinkedHashMap<>();
+    for (GroupESDocument d : afterText) {
         byId.put(d.getId(), d);
     }
-    final List<swt.elasticsearch.GroupESDocument> unique = new ArrayList<>(byId.values());
+    final List<GroupESDocument> unique = new ArrayList<>(byId.values());
+    LOGGER.info("🟢 Pre min/max filtera, kandidati: {}",
+    unique.stream().map(g -> g.getName()).toList());
 
-    // 4) Mapiranje u DTO + filtriranje po opsegu broja objava
+
+    // 5) Mapiranje u DTO + filtriranje po broju objava
     return unique.stream()
             .map(doc -> {
-                long posts = postRepository.countPostsInGroup(doc.getId());
-                if (minPosts != null && posts < minPosts) return null;
-                if (maxPosts != null && posts > maxPosts) return null;
+    // 1) Tekstualni uslovi
+    boolean passesText =
+        (qNameN == null || containsIgnoreCase(doc.getName(), qNameN)) ||
+        (qDescN == null || containsIgnoreCase(doc.getDescription(), qDescN)) ||
+        (qPdfN  == null || containsIgnoreCase(doc.getPdfContent(), qPdfN)) ||
+        (qAnyN  == null || (
+            containsIgnoreCase(doc.getName(), qAnyN) ||
+            containsIgnoreCase(doc.getDescription(), qAnyN) ||
+            containsIgnoreCase(doc.getPdfContent(), qAnyN)
+        ));
 
-                long likes = postRepository.countReactionsInGroupByType(doc.getId(), swt.enums.ReactionType.LIKE);
-                double avg = (posts == 0) ? 0.0 : (double) likes / posts;
+    // 2) Broj objava
+    long posts = postRepository.countPostsInGroup(doc.getId());
+    boolean passesPosts = true;
+    if (minPosts != null && posts < minPosts) passesPosts = false;
+    if (maxPosts != null && posts > maxPosts) passesPosts = false;
+
+    // 3) Logika prema operatoru
+    boolean include;
+    if ("AND".equalsIgnoreCase(operator)) {
+        include = passesText && passesPosts;
+    } else {
+        include = passesText || passesPosts;
+    }
+
+    if (!include) return null;
+
+    long likes = postRepository.countReactionsInGroupByType(doc.getId(), swt.enums.ReactionType.LIKE);
+    double avg = (posts == 0) ? 0.0 : (double) likes / posts;
 
                 return new GroupSearchResultDTO(
                         doc.getId(),
                         doc.getName(),
-                        doc.getDescription(),   // ako ga koristiš na frontu
-                        doc.getPdfContent(),    // ako ga koristiš na frontu
+                        doc.getDescription(),
+                        doc.getPdfContent(),
                         (int) posts,
                         avg
                 );
@@ -451,6 +454,38 @@ private static boolean containsIgnoreCase(String haystack, String needle) {
     return normalizeAndTransliterate(haystack).contains(normalizeAndTransliterate(needle));
 }
 
+// ===============================
+// Provera podudaranja za grupe (AND / OR)
+// ===============================
+private boolean match(GroupESDocument doc,
+                      String qAny, String qName, String qDesc, String qPdf,
+                      String operator) {
+
+    boolean nameOk = qName == null || containsIgnoreCase(doc.getName(), qName);
+    boolean descOk = qDesc == null || containsIgnoreCase(doc.getDescription(), qDesc);
+    boolean pdfOk  = qPdf  == null || containsIgnoreCase(doc.getPdfContent(), qPdf);
+
+    boolean anyOk  = qAny == null || (
+            containsIgnoreCase(doc.getName(), qAny) ||
+            containsIgnoreCase(doc.getDescription(), qAny) ||
+            containsIgnoreCase(doc.getPdfContent(), qAny)
+    );
+
+    if ("AND".equalsIgnoreCase(operator)) {
+        // Svi uslovi moraju da budu zadovoljeni
+        return nameOk && descOk && pdfOk && anyOk;
+    } else {
+        // OR logika: dovoljan je makar jedan pogodak
+        boolean anyMatch = false;
+        if (qName != null) anyMatch |= nameOk;
+        if (qDesc != null) anyMatch |= descOk;
+        if (qPdf  != null) anyMatch |= pdfOk;
+        if (qAny  != null) anyMatch |= anyOk;
+
+        // Ako nije zadat nijedan filter, vrati sve
+        return (qName == null && qDesc == null && qPdf == null && qAny == null) || anyMatch;
+    }
+}
 
 
 }

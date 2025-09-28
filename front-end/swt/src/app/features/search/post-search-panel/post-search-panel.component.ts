@@ -2,11 +2,11 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component } from '@angular/core';
 import { environment } from 'src/environments/environment';
 
-interface PostESDocument {
+interface SearchedPost {
   id: number;
   title: string;
-  text: string;
-  pdfContent?: string;
+  content: string;       // backend vraća kao content (DTO)
+  totalLikes: number;    // zbog filtera po lajkovima
 }
 
 @Component({
@@ -15,16 +15,35 @@ interface PostESDocument {
   styleUrls: ['./post-search-panel.component.css']
 })
 export class PostSearchPanelComponent {
-  searchQuery = '';
-  searchedPosts: PostESDocument[] = [];
+
+  // Polja za naprednu pretragu
+  qTitle: string = '';           // naslov
+  qText: string = '';            // tekst objave
+  qPdf: string = '';             // tekst iz PDF-a
+  minLikes?: number;
+  maxLikes?: number;
+  operator: 'AND' | 'OR' = 'OR';
+
+  searchedPosts: SearchedPost[] = [];
 
   constructor(private http: HttpClient) {}
 
   search(): void {
-    if (!this.searchQuery.trim()) return;
+    let params = new HttpParams();
+    const add = (k: string, v: any) => {
+      if (v !== undefined && v !== null && `${v}`.trim() !== '') {
+        params = params.set(k, `${v}`);
+      }
+    };
 
-    const postParams = new HttpParams().set('query', this.searchQuery);
-    this.http.get<PostESDocument[]>(`${environment.apiURL}/post/search`, { params: postParams })
+    add('title', this.qTitle);
+    add('text', this.qText);
+    add('pdf', this.qPdf);
+    add('minLikes', this.minLikes);
+    add('maxLikes', this.maxLikes);
+    add('operator', this.operator);
+
+    this.http.get<SearchedPost[]>(`${environment.apiURL}/post/search`, { params })
       .subscribe(results => {
         this.searchedPosts = results;
       });

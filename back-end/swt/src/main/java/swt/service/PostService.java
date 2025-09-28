@@ -4,13 +4,14 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.beans.factory.annotation.Autowired;
 import swt.repository.PostESRepository;
 import swt.elasticsearch.PostESDocument;
-
+import java.text.Normalizer;
 import lombok.RequiredArgsConstructor;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.stereotype.Service;
 import swt.dto.PostDataDTO;
+import swt.dto.PostSearchResultDTO;
 import swt.enums.ReactionType;
 import swt.exception.ItemNotFoundException;
 import swt.exception.FieldBlankException;
@@ -21,11 +22,16 @@ import swt.model.User;
 import swt.repository.PostRepository;
 import swt.repository.ReactionRepository;
 import swt.util.DataMapper;
+import java.util.Map;
+
 
 import java.security.Principal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -41,10 +47,189 @@ public class PostService {
     @Autowired
     private PostESRepository postESRepository;
 
+     
+
+    // ===============================
+    // Pretraga objava prema zadatim parametrima
+    // ===============================
+    public List<PostSearchResultDTO> searchPosts(
+            String titleQuery,
+            String textQuery,
+            String pdfQuery,
+            Integer minLikes,
+            Integer maxLikes,
+            String operator // "AND" ili "OR"
+    ) {
+        // --- Pretprocesiranje: normalize (lowercase + uklanjanje dijakritike, ćirilica→latinica ako zatreba)
+        String nTitle = normalize(titleQuery);
+        String nText = normalize(textQuery);
+        String nPdf = normalize(pdfQuery);
+
+        // --- Učitavanje svih dokumenata iz ES (može se kasnije optimizovati custom queryjem)
+        Iterable<PostESDocument> all = postESRepository.findAll();
+        List<PostESDocument> candidates = new ArrayList<>();
+        all.forEach(candidates::add);
+
+        // --- Filtar
+        return candidates.stream()
+                .filter(p -> match(p, nTitle, nText, nPdf, minLikes, maxLikes, operator))
+                .map(this::toDTO)
+                .collect(Collectors.toList());
+    }
+// ===============================
+// Provera da li dokument zadovoljava kriterijume
+// ===============================
+private boolean match(PostESDocument p, String nTitle, String nText, String nPdf,
+                      Integer minLikes, Integer maxLikes, String operator) {
+
+    boolean titleOk = isMatch(p.getTitle(), nTitle);
+    boolean textOk  = isMatch(p.getText(), nText);
+    boolean pdfOk   = isMatch(p.getPdfContent(), nPdf);
+
+    boolean likeOk = true;
+    if (minLikes != null && p.getTotalLikes() < minLikes) likeOk = false;
+    if (maxLikes != null && p.getTotalLikes() > maxLikes) likeOk = false;
+
+    // Kombinacija prema operatoru
+    if ("AND".equalsIgnoreCase(operator)) {
+        return likeOk &&
+               (nTitle == null || titleOk) &&
+               (nText  == null || textOk) &&
+               (nPdf   == null || pdfOk);
+    } else { // OR
+        boolean anyMatch = false;
+
+        if (nTitle != null) anyMatch |= titleOk;
+        if (nText  != null) anyMatch |= textOk;
+        if (nPdf   != null) anyMatch |= pdfOk;
+
+        // u OR dodajemo i likeOk kao jedan od uslova
+        if (minLikes != null || maxLikes != null) {
+            anyMatch |= likeOk;
+        }
+
+        return anyMatch;
+    }
+}
+
+
+    // ===============================
+    // Pomoćna funkcija: provera podudaranja
+    // ===============================
+    private boolean isMatch(String fieldValue, String query) {
+        if (query == null || query.isBlank()) return true;
+        if (fieldValue == null) return false;
+        return normalize(fieldValue).contains(query);
+    }
+
+
+
+// ===============================
+// Normalizacija stringa (uključuje ćirilica→latinica)
+// ===============================
+private static final Map<Character, String> CYR_TO_LAT = Map.ofEntries(
+    Map.entry('а', "a"),
+    Map.entry('б', "b"),
+    Map.entry('в', "v"),
+    Map.entry('г', "g"),
+    Map.entry('д', "d"),
+    Map.entry('ђ', "dj"),
+    Map.entry('е', "e"),
+    Map.entry('ж', "z"),
+    Map.entry('з', "z"),
+    Map.entry('и', "i"),
+    Map.entry('ј', "j"),
+    Map.entry('к', "k"),
+    Map.entry('л', "l"),
+    Map.entry('љ', "lj"),
+    Map.entry('м', "m"),
+    Map.entry('н', "n"),
+    Map.entry('њ', "nj"),
+    Map.entry('о', "o"),
+    Map.entry('п', "p"),
+    Map.entry('р', "r"),
+    Map.entry('с', "s"),
+    Map.entry('т', "t"),
+    Map.entry('ћ', "c"),
+    Map.entry('у', "u"),
+    Map.entry('ф', "f"),
+    Map.entry('х', "h"),
+    Map.entry('ц', "c"),
+    Map.entry('ч', "c"),
+    Map.entry('џ', "dz"),
+    Map.entry('ш', "s")
+);
+
+private String normalize(String s) {
+    if (s == null) return null;
+
+    // Sve u mala slova
+    String lower = s.toLowerCase(Locale.ROOT);
+
+    // Transliterator ćirilice → latinice
+    StringBuilder sb = new StringBuilder();
+    for (char c : lower.toCharArray()) {
+        sb.append(CYR_TO_LAT.getOrDefault(c, String.valueOf(c)));
+    }
+
+    // Uklanjanje dijakritike (č, ć, š → c, s itd.)
+    String decomposed = Normalizer.normalize(sb.toString(), Normalizer.Form.NFD);
+    return decomposed.replaceAll("\\p{M}", "");
+}
+
+
+    // ===============================
+    // Konverzija u DTO
+    // ===============================
+    private PostSearchResultDTO toDTO(PostESDocument p) {
+        return PostSearchResultDTO.builder()
+                .id(p.getId())
+                .title(p.getTitle())
+                .content(p.getText())
+                .totalLikes(p.getTotalLikes())
+                .build();
+    }
     public List<PostESDocument> searchPosts(String query) {
         return postESRepository
                 .findByTitleContainingIgnoreCaseOrTextContainingIgnoreCaseOrPdfContentContainingIgnoreCase(query, query, query);
     }
+   // ===============================
+// Racunanje ukupnog broja lajkova + LOG
+// ===============================
+private int calculateTotalLikes(Post post) {
+    int postLikes = (int) post.getReactions().stream()
+            .filter(r -> r.getType() == ReactionType.LIKE)
+            .count();
+
+    int commentLikes = post.getComments().stream()
+            .mapToInt(c -> (int) c.getReactions().stream()
+                    .filter(r -> r.getType() == ReactionType.LIKE)
+                    .count())
+            .sum();
+
+    LOGGER.info("🟢 Izračunati lajkovi za post {} -> postLikes={}, commentLikes={}",
+            post.getId(), postLikes, commentLikes);
+
+    return postLikes + commentLikes;
+}
+
+
+// ===============================
+// Ažuriranje totalLikes u ES + LOG
+// ===============================
+private void updateTotalLikesInES(Post post) {
+    PostESDocument doc = postESRepository.findById(post.getId())
+            .orElseThrow(() -> new RuntimeException("Post not found in ES"));
+
+    int total = calculateTotalLikes(post);
+    doc.setTotalLikes(total);
+
+    LOGGER.info("🟢 updateTotalLikesInES -> Post {} sada ima ukupno {} lajkova", 
+            post.getId(), total);
+
+    postESRepository.save(doc);
+}
+
 
    /* public String createPost(String postContent, Principal authUser) {
 
@@ -95,6 +280,7 @@ public class PostService {
             .title("Post by " + user.getUsername()) // ili ubaci poseban title ako imas
             .text(content)
             .pdfContent(pdfText)
+            .totalLikes(0)  
             .build();
 
     postESRepository.save(postES);
@@ -153,35 +339,56 @@ public class PostService {
 
     public String addReactionToPost(Long postId, ReactionType type, Principal authUser) {
 
-        var post = repository.findById(postId).orElseThrow(() -> new ItemNotFoundException("Post"));
-        var user = (User) ((UsernamePasswordAuthenticationToken) authUser).getPrincipal();
+    var post = repository.findById(postId)
+            .orElseThrow(() -> new ItemNotFoundException("Post"));
 
-        Long[] reactionId = { null };
+    var user = (User) ((UsernamePasswordAuthenticationToken) authUser).getPrincipal();
 
-        post.getReactions().stream()
-                .filter(reaction -> reaction.getUser().getUsername().equals(user.getUsername()))
-                .findFirst()
-                .ifPresentOrElse(
-                        reaction -> {
-                            reaction.setType(type);
-                            reaction.setTimestamp(LocalDate.now());
-                            reactionRepository.save(reaction);
-                            reactionId[0] = reaction.getId();
-                        },
-                        () -> {
-                            var newReaction = Reaction.builder()
-                                    .type(type)
-                                    .timestamp(LocalDate.now())
-                                    .post(post)
-                                    .user(user)
-                                    .build();
-                            reactionId[0] = reactionRepository.save(newReaction).getId();
-                        }
-                );
+    Long[] reactionId = { null };
 
-        LOGGER.info("User {} added reaction with id {} to post with id {}", user.getUsername(), reactionId[0], postId);
-        return "Successfully reacted to post";
-    }
+    // Ako korisnik već ima reakciju – update; inače kreiramo novu
+    post.getReactions().stream()
+            .filter(r -> r.getUser().getUsername().equals(user.getUsername()))
+            .findFirst()
+            .ifPresentOrElse(
+                    r -> {
+                        r.setType(type);
+                        r.setTimestamp(LocalDate.now());
+                        reactionRepository.save(r);
+                        reactionId[0] = r.getId();
+                    },
+                    () -> {
+                        var newReaction = Reaction.builder()
+                                .type(type)
+                                .timestamp(LocalDate.now())
+                                .post(post)
+                                .user(user)
+                                .build();
+                        reactionId[0] = reactionRepository.save(newReaction).getId();
+                    }
+            );
+
+    // 🔥 LOG – proverimo reakcije iz baze
+    var allReactionsForPost = reactionRepository.findAll().stream()
+            .filter(r -> r.getPost() != null && r.getPost().getId().equals(postId))
+            .map(r -> r.getType() + " by " + r.getUser().getUsername())
+            .toList();
+
+    LOGGER.info("🟢 Reakcije u bazi za post {}: {}", postId, allReactionsForPost);
+
+    // 🔥 Ažuriramo broj lajkova u ES
+    updateTotalLikesInES(post);
+
+    LOGGER.info("🟢 Nakon reakcije, broj lajkova u ES bi trebao biti ažuriran za post {}", postId);
+
+    LOGGER.info("User {} added reaction with id {} to post with id {}",
+            user.getUsername(), reactionId[0], postId);
+
+    return "Successfully reacted to post";
+}
+
+
+
 
     public List<PostDataDTO> getUserPosts(Principal authUser) {
 

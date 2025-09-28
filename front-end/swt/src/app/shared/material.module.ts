@@ -1,5 +1,6 @@
 import { NgModule } from "@angular/core";
 import { MAT_DIALOG_DEFAULT_OPTIONS } from "@angular/material/dialog";
+import { MatSelectModule } from '@angular/material/select';
 
 // Angular Material
 import { MatListModule } from "@angular/material/list";
@@ -30,6 +31,7 @@ import { MatTabsModule } from '@angular/material/tabs'; // <-- DODATO
     MatTooltipModule,
     MatButtonToggleModule,
     MatTabsModule,          // <-- DODATO
+     MatSelectModule      // 👈 DODAJ OVO
   ],
   exports: [
     MatListModule,
@@ -44,6 +46,7 @@ import { MatTabsModule } from '@angular/material/tabs'; // <-- DODATO
     MatTooltipModule,
     MatButtonToggleModule,
     MatTabsModule,          // <-- DODATO
+    MatSelectModule      // 👈 I OVDE
   ],
 })
 export class MaterialModule {}

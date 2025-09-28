@@ -16,4 +16,5 @@ public class PostESDocument {
     private String title;
     private String text;
     private String pdfContent; // tekst iz PDF-a
+    private Integer totalLikes;
 }

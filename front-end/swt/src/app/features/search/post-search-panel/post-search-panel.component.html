@@ -1,19 +1,46 @@
 <div class="search-posts">
-  <div>
+
+  <!-- Napredna pretraga -->
+  <div class="filters">
     <mat-form-field>
-      <input matInput placeholder="Search posts (title/text/PDF)" [(ngModel)]="searchQuery" />
+      <input matInput placeholder="Naslov" [(ngModel)]="qTitle" />
     </mat-form-field>
-    <button mat-raised-button (click)="search()">Search</button>
+
+    <mat-form-field>
+      <input matInput placeholder="Tekst objave" [(ngModel)]="qText" />
+    </mat-form-field>
+
+    <mat-form-field>
+      <input matInput placeholder="Tekst iz PDF-a" [(ngModel)]="qPdf" />
+    </mat-form-field>
+
+    <mat-form-field>
+      <input matInput type="number" placeholder="Min lajkova" [(ngModel)]="minLikes" />
+    </mat-form-field>
+
+    <mat-form-field>
+      <input matInput type="number" placeholder="Max lajkova" [(ngModel)]="maxLikes" />
+    </mat-form-field>
+
+    <mat-form-field>
+      <mat-select [(ngModel)]="operator">
+        <mat-option value="OR">OR</mat-option>
+        <mat-option value="AND">AND</mat-option>
+      </mat-select>
+    </mat-form-field>
+
+    <button mat-raised-button color="primary" (click)="search()">Pretraži</button>
   </div>
 
+  <!-- Rezultati -->
   <div *ngIf="searchedPosts.length > 0" style="margin-top: 30px;">
-    <h3>Postovi</h3>
+    <h3>Rezultati pretrage</h3>
     <div *ngFor="let post of searchedPosts">
       <mat-card>
         <mat-card-content>
           <div><strong>Naslov:</strong> {{ post.title }}</div>
-          <div><strong>Tekst:</strong> {{ post.text }}</div>
-          <div *ngIf="post.pdfContent"><strong>PDF tekst:</strong> {{ post.pdfContent }}</div>
+          <div><strong>Tekst:</strong> {{ post.content }}</div>
+          <div><strong>Lajkova:</strong> {{ post.totalLikes }}</div>
         </mat-card-content>
       </mat-card>
     </div>
